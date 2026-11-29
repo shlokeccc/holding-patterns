@@ -221,3 +221,46 @@ checked |>
     missed_loops = sum(label != "none")
   )
 ```
+
+## Does the go-around rule agree with the labels?
+
+The rule (low near the runway, climb away, come back low) uses altitude. The visual labels only had the path. Where they disagree, the altitude-based rule is the stronger evidence.
+
+```{r}
+go_check <- checked |>
+  left_join(to_label |> select(id, n_go_arounds), by = "id") |>
+  mutate(
+    labeled_go_around = label == "go-around",
+    rule_go_around    = n_go_arounds > 0
+  )
+
+go_check |> count(labeled_go_around, rule_go_around)
+
+go_check |>
+  filter(labeled_go_around != rule_go_around) |>
+  select(id, callsign, label, n_go_arounds, notes)
+```
+
+How common are go-arounds across all of October?
+
+```{r}
+arrivals |>
+  summarise(
+    arrivals          = n(),
+    go_around_flights = sum(n_go_arounds > 0),
+    percent           = round(100 * mean(n_go_arounds > 0), 2)
+  )
+```
+
+## Any extra flying before landing
+
+```{r}
+arrivals |>
+  summarise(
+    arrivals       = n(),
+    with_loop      = sum(n_loops > 0),
+    with_go_around = sum(n_go_arounds > 0),
+    either         = sum(n_loops > 0 | n_go_arounds > 0),
+    percent        = round(100 * mean(n_loops > 0 | n_go_arounds > 0), 2)
+  )
+```
