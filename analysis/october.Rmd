@@ -341,3 +341,45 @@ extra |>
     fuel_cost_high    = round(sum(fuel_kg_high) / kg_per_gallon * price_per_gallon)
   )
 ```
+
+## When does SEA make you circle?
+
+Share of arrivals with extra flying (a loop or a go-around), by local hour and by day of the week. Hours with fewer than 100 arrivals in October are left out, because a few flights would make their percentages unreliable.
+
+```{r}
+patterns <- arrivals |>
+  mutate(
+    landed  = as_datetime(end_time, tz = "America/Los_Angeles"),
+    hour    = hour(landed),
+    weekday = wday(landed, label = TRUE, week_start = 1),
+    extra   = n_loops > 0 | n_go_arounds > 0
+  )
+
+by_hour <- patterns |>
+  group_by(hour) |>
+  summarise(arrivals = n(), extra = sum(extra)) |>
+  filter(arrivals >= 100) |>
+  mutate(percent = 100 * extra / arrivals)
+
+ggplot(by_hour, aes(hour, percent)) +
+  geom_col() +
+  geom_text(aes(label = extra), vjust = -0.4, size = 3) +
+  scale_x_continuous(breaks = seq(0, 23, 3)) +
+  labs(x = "Hour of arrival (Seattle time)",
+       y = "% of arrivals with extra flying",
+       title = "When SEA makes arrivals circle, October 2026",
+       subtitle = "Number above each bar = arrivals with extra flying")
+```
+
+```{r}
+by_day <- patterns |>
+  group_by(weekday) |>
+  summarise(arrivals = n(), extra = sum(extra)) |>
+  mutate(percent = 100 * extra / arrivals)
+
+ggplot(by_day, aes(weekday, percent)) +
+  geom_col() +
+  geom_text(aes(label = extra), vjust = -0.4, size = 3) +
+  labs(x = NULL, y = "% of arrivals with extra flying",
+       title = "Extra flying by day of the week, October 2026")
+```
