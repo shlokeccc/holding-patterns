@@ -383,3 +383,34 @@ ggplot(by_day, aes(weekday, percent)) +
   labs(x = NULL, y = "% of arrivals with extra flying",
        title = "Extra flying by day of the week, October 2026")
 ```
+
+## Export results for the web app
+
+Only summary results: no raw flight tracks.
+
+```{r}
+dir.create("app/data", recursive = TRUE, showWarnings = FALSE)
+
+patterns |>
+  transmute(
+    date        = as_date(as_datetime(end_time, tz = "UTC")),
+    hour,
+    weekday     = as.character(weekday),
+    category    = category_of(callsign),
+    looped      = n_loops > 0,
+    went_around = n_go_arounds > 0,
+    extra
+  ) |>
+  write_csv("app/data/arrivals.csv")
+
+holds |>
+  transmute(
+    callsign,
+    date    = as_date(as_datetime(start_time, tz = "UTC")),
+    minutes = round(minutes, 1),
+    type,
+    lat     = round(center_lat, 3),
+    lon     = round(center_lon, 3)
+  ) |>
+  write_csv("app/data/loops.csv")
+```
