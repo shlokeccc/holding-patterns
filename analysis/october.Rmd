@@ -264,3 +264,80 @@ arrivals |>
     percent        = round(100 * mean(n_loops > 0 | n_go_arounds > 0), 2)
   )
 ```
+
+## What did the extra flying cost?
+
+Estimates, given as low and high ranges. Assumptions: loop time is all extra time; each go-around adds 8 to 12 minutes; fuel burn depends on aircraft category, which is guessed from the airline code.
+
+```{r}
+# Aircraft category from the airline code (first 3 letters of the callsign)
+regional <- c("SKW", "QXE", "ENY", "RPA", "CPZ", "EDV", "ASH", "JIA", "PDT")
+widebody <- c("BAW", "VIR", "JAL", "ANA", "KAL", "AAR", "SAS", "DLH", "AFR", "KLM",
+              "EVA", "CPA", "SIA", "HAL", "CAL", "UAE", "QTR", "FDX", "UPS")
+
+category_of <- function(callsign) {
+  prefix <- str_sub(callsign, 1, 3)
+  case_when(
+    prefix %in% regional ~ "regional jet",
+    prefix %in% widebody ~ "widebody",
+    TRUE                 ~ "narrowbody"
+  )
+}
+
+# Fuel burn in kg per minute, low and high
+burn <- tribble(
+  ~category,      ~burn_low, ~burn_high,
+  "regional jet",        15,         25,
+  "narrowbody",          35,         45,
+  "widebody",            80,        120
+)
+
+go_around_min_low  <- 8
+go_around_min_high <- 12
+co2_per_kg_fuel    <- 3.16
+kg_per_gallon      <- 3.04
+price_per_gallon   <- 2.50   # placeholder: update with the current jet fuel price
+```
+
+Extra minutes and fuel by aircraft category.
+
+```{r}
+loop_time <- holds |>
+  mutate(category = category_of(callsign)) |>
+  group_by(category) |>
+  summarise(loop_minutes = sum(minutes))
+
+go_arounds <- arrivals |>
+  mutate(category = category_of(callsign)) |>
+  group_by(category) |>
+  summarise(go_arounds = sum(n_go_arounds))
+
+extra <- full_join(loop_time, go_arounds, by = "category") |>
+  replace_na(list(loop_minutes = 0, go_arounds = 0)) |>
+  left_join(burn, by = "category") |>
+  mutate(
+    minutes_low  = loop_minutes + go_arounds * go_around_min_low,
+    minutes_high = loop_minutes + go_arounds * go_around_min_high,
+    fuel_kg_low  = minutes_low * burn_low,
+    fuel_kg_high = minutes_high * burn_high
+  )
+
+extra |> select(category, loop_minutes, go_arounds, minutes_low, minutes_high,
+                fuel_kg_low, fuel_kg_high)
+```
+
+October totals.
+
+```{r}
+extra |>
+  summarise(
+    extra_hours_low   = round(sum(minutes_low) / 60),
+    extra_hours_high  = round(sum(minutes_high) / 60),
+    fuel_tonnes_low   = round(sum(fuel_kg_low) / 1000),
+    fuel_tonnes_high  = round(sum(fuel_kg_high) / 1000),
+    co2_tonnes_low    = round(sum(fuel_kg_low) * co2_per_kg_fuel / 1000),
+    co2_tonnes_high   = round(sum(fuel_kg_high) * co2_per_kg_fuel / 1000),
+    fuel_cost_low     = round(sum(fuel_kg_low) / kg_per_gallon * price_per_gallon),
+    fuel_cost_high    = round(sum(fuel_kg_high) / kg_per_gallon * price_per_gallon)
+  )
+```
