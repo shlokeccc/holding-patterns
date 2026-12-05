@@ -391,15 +391,30 @@ Only summary results: no raw flight tracks.
 ```{r}
 dir.create("app/data", recursive = TRUE, showWarnings = FALSE)
 
+# Total loop minutes for each arriving flight: match each loop to the flight it happened in
+flight_loop_minutes <- holds |>
+  select(icao24, loop_start = start_time, minutes) |>
+  inner_join(arrivals |> select(icao24, flight_start = start_time, flight_end = end_time),
+             by = join_by(icao24, between(loop_start, flight_start, flight_end))) |>
+  group_by(icao24, flight_start) |>
+  summarise(loop_minutes = sum(minutes), .groups = "drop")
+
+# Check: should match the total loop minutes in the cost section
+sum(flight_loop_minutes$loop_minutes)
+
 patterns |>
+  left_join(flight_loop_minutes, by = c("icao24", "start_time" = "flight_start")) |>
+  mutate(loop_minutes = replace_na(loop_minutes, 0)) |>
   transmute(
-    date        = as_date(as_datetime(end_time, tz = "UTC")),
+    date         = as_date(as_datetime(end_time, tz = "UTC")),
     hour,
-    weekday     = as.character(weekday),
-    category    = category_of(callsign),
-    looped      = n_loops > 0,
-    went_around = n_go_arounds > 0,
-    extra
+    weekday      = as.character(weekday),
+    category     = category_of(callsign),
+    looped       = n_loops > 0,
+    went_around  = n_go_arounds > 0,
+    extra,
+    loop_minutes = round(loop_minutes, 1),
+    n_go_arounds
   ) |>
   write_csv("app/data/arrivals.csv")
 
